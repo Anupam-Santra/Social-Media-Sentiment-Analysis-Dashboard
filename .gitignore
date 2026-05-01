@@ -1,0 +1,78 @@
+# ============================================================
+# .gitignore — Social Media Sentiment Analysis Dashboard
+# ============================================================
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+*.pyd
+.Python
+*.egg
+*.egg-info/
+dist/
+build/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.spec
+pip-log.txt
+pip-delete-this-directory.txt
+
+# --- Virtual Environments ---
+venv/
+env/
+ENV/
+.venv/
+.env
+
+# --- Jupyter ---
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# --- Dataset (large files — user downloads manually) ---
+data/raw/
+data/*.csv
+data/*.zip
+data/*.gz
+data/training.1600000.processed.noemoticon.csv
+
+# --- Trained Model Weights (large — save locally, don't push) ---
+models/distilbert_sentiment/
+models/*.bin
+models/*.pt
+models/*.pth
+models/checkpoint-*/
+
+# --- Outputs (generated at runtime) ---
+outputs/plots/*.png
+outputs/plots/*.html
+outputs/predictions/*.csv
+outputs/metrics/*.json
+
+# --- System Files ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- IDE ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# --- Logs ---
+*.log
+logs/
+
+# --- Temporary ---
+tmp/
+temp/
+*.tmp
