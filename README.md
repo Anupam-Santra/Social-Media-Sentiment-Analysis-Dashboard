@@ -227,9 +227,20 @@ python main.py --evaluate
 
 # Stage 4: Launch the dashboard
 python app/dashboard.py
+
+# Optional: classify a CSV export
+python src/predict.py \
+  --csv-file data/social_posts.csv \
+  --output-file outputs/predictions/social_posts_predictions.csv \
+  --text-column full_text
 ```
 
 Then open your browser at: **http://127.0.0.1:8050**
+
+For CSV prediction, the text column is auto-detected from common social export
+names such as `text`, `tweet`, `tweet_text`, `full_text`, `content`, `message`,
+`body`, or `clean_text`. Use `--text-column` when the export uses a different
+column name.
 
 ---
 

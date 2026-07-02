@@ -18,6 +18,7 @@
 import os
 import sys
 import argparse
+import csv
 import logging
 import torch
 import numpy as np
@@ -46,6 +47,17 @@ log = logging.getLogger(__name__)
 _model     = None
 _tokenizer = None
 _device    = None
+
+TEXT_COLUMN_ALIASES = (
+    "text",
+    "tweet",
+    "tweet_text",
+    "full_text",
+    "content",
+    "message",
+    "body",
+    "clean_text",
+)
 
 
 def load_model():
@@ -147,6 +159,104 @@ def predict_batch(texts: list) -> list:
     return [predict_single(t) for t in texts]
 
 
+def resolve_text_column(fieldnames: list[str], requested_column: str | None = None) -> str:
+    """
+    Resolve the CSV column that contains social media text.
+    """
+    columns_by_lower = {column.lower(): column for column in fieldnames}
+
+    if requested_column:
+        exact_match = columns_by_lower.get(requested_column.lower())
+        if exact_match:
+            return exact_match
+        raise ValueError(
+            f"Text column '{requested_column}' not found. "
+            f"Available columns: {', '.join(fieldnames)}"
+        )
+
+    for alias in TEXT_COLUMN_ALIASES:
+        if alias in columns_by_lower:
+            return columns_by_lower[alias]
+
+    raise ValueError(
+        "CSV input must include a text column. "
+        f"Tried: {', '.join(TEXT_COLUMN_ALIASES)}"
+    )
+
+
+def predict_csv_file(
+    input_path: str,
+    output_path: str,
+    text_column: str | None = None,
+) -> int:
+    """
+    Predict sentiment for a CSV export and write all original columns plus
+    prediction columns to a new CSV.
+    """
+    with open(input_path, "r", encoding="utf-8-sig", newline="") as source:
+        reader = csv.DictReader(source)
+        if not reader.fieldnames:
+            raise ValueError("CSV input must include a header row")
+
+        resolved_column = resolve_text_column(reader.fieldnames, text_column)
+        rows = list(reader)
+
+    def row_text(row: dict) -> str:
+        value = row.get(resolved_column) or ""
+        return value.strip()
+
+    predictions = predict_batch([
+        row_text(row)
+        for row in rows
+        if row_text(row)
+    ])
+
+    prediction_iter = iter(predictions)
+    output_rows = []
+    for row in rows:
+        text = row_text(row)
+        if text:
+            result = next(prediction_iter)
+            row["clean_text"] = result["clean_text"]
+            row["predicted_sentiment"] = result["sentiment"]
+            row["confidence"] = result["confidence"]
+            row["negative_score"] = result["scores"]["negative"]
+            row["neutral_score"] = result["scores"]["neutral"]
+            row["positive_score"] = result["scores"]["positive"]
+        else:
+            row["clean_text"] = ""
+            row["predicted_sentiment"] = "neutral"
+            row["confidence"] = 0.0
+            row["negative_score"] = 0.0
+            row["neutral_score"] = 100.0
+            row["positive_score"] = 0.0
+        output_rows.append(row)
+
+    output_dir = os.path.dirname(output_path)
+    if output_dir:
+        os.makedirs(output_dir, exist_ok=True)
+
+    prediction_fields = [
+        "clean_text",
+        "predicted_sentiment",
+        "confidence",
+        "negative_score",
+        "neutral_score",
+        "positive_score",
+    ]
+    fieldnames = list(reader.fieldnames)
+    for field in prediction_fields:
+        if field not in fieldnames:
+            fieldnames.append(field)
+
+    with open(output_path, "w", encoding="utf-8", newline="") as target:
+        writer = csv.DictWriter(target, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(output_rows)
+
+    return len(output_rows)
+
+
 # ----------------------------------------------------------
 # CLI Entry Point
 # ----------------------------------------------------------
@@ -161,6 +271,18 @@ def main():
     parser.add_argument(
         "--file", type=str, default=None,
         help="Path to a .txt file — one text per line"
+    )
+    parser.add_argument(
+        "--csv-file", type=str, default=None,
+        help="Path to a CSV file with social media text"
+    )
+    parser.add_argument(
+        "--text-column", type=str, default=None,
+        help="Optional CSV text column. Defaults to common social export aliases"
+    )
+    parser.add_argument(
+        "--output-file", type=str, default=None,
+        help="Output CSV path for --csv-file predictions"
     )
     args = parser.parse_args()
 
@@ -189,6 +311,18 @@ def main():
         print("\n--- Batch Predictions ---")
         for i, r in enumerate(results, 1):
             print(f"  [{i}] {r['sentiment'].upper():>10} ({r['confidence']:.1f}%)  | {r['original_text'][:80]}")
+
+    elif args.csv_file:
+        if not os.path.exists(args.csv_file):
+            print(f"File not found: {args.csv_file}")
+            sys.exit(1)
+        if not args.output_file:
+            print("--output-file is required with --csv-file")
+            sys.exit(1)
+
+        row_count = predict_csv_file(args.csv_file, args.output_file, args.text_column)
+        print(f"\nProcessed {row_count} rows from {args.csv_file}")
+        print(f"Saved predictions to {args.output_file}")
 
     else:
         # Demo mode — run a few sample predictions
